@@ -6,10 +6,14 @@ Imports System.Text.Json
 
 Friend NotInheritable Class OrderApi
     Private ReadOnly endpoint As Uri
-    Private Shared ReadOnly Client As New HttpClient With {.Timeout = TimeSpan.FromSeconds(10)}
+    Private ReadOnly client As HttpClient
 
-    Friend Sub New(endpoint As Uri)
+    Friend Sub New(
+        endpoint As Uri,
+        client As HttpClient
+    )
         Me.endpoint = endpoint
+        Me.client = client
     End Sub
 
     ''' <summary>入力と表示中の明細を送り、更新後の注文または入力エラーを返す。</summary>
@@ -35,7 +39,7 @@ Friend NotInheritable Class OrderApi
         Next
 
         Using body As New FormUrlEncodedContent(fields)
-            Using response = Await Client.PostAsync(endpoint, body)
+            Using response = Await client.PostAsync(endpoint, body)
                 If response.StatusCode = HttpStatusCode.BadRequest Then
                     Dim problem = Await response.Content.ReadFromJsonAsync(Of OrderError)()
                     If problem Is Nothing OrElse String.IsNullOrWhiteSpace(problem.Message) Then

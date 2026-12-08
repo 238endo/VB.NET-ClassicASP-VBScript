@@ -9,19 +9,28 @@ Friend Module Program
         Application.EnableVisualStyles()
         Application.SetCompatibleTextRenderingDefault(False)
 
-        Dim address = Environment.GetEnvironmentVariable("ORDER_ENTRY_API_URL")
-        If String.IsNullOrWhiteSpace(address) Then
-            address = "http://localhost:8080/api/order-details"
-        End If
+        Dim client = LanConnection.CreateClient()
 
-        Dim endpoint As Uri = Nothing
-        If Not Uri.TryCreate(address, UriKind.Absolute, endpoint) OrElse
-            (endpoint.Scheme <> Uri.UriSchemeHttp AndAlso endpoint.Scheme <> Uri.UriSchemeHttps) Then
-            MessageBox.Show("ORDER_ENTRY_API_URL に HTTP または HTTPS の URL を指定してください。")
-            Return
-        End If
+        Try
+            Dim address = If(client IsNot Nothing,
+                             LanConnection.Endpoint.AbsoluteUri,
+                             Environment.GetEnvironmentVariable("ORDER_ENTRY_API_URL"))
+            If String.IsNullOrWhiteSpace(address) Then
+                address = "http://localhost:8080/api/order-details"
+            End If
 
-        Application.Run(New OrderEntryForm(New OrderApi(endpoint)))
+            Dim endpoint As Uri = Nothing
+            If Not Uri.TryCreate(address, UriKind.Absolute, endpoint) OrElse
+                (endpoint.Scheme <> Uri.UriSchemeHttp AndAlso endpoint.Scheme <> Uri.UriSchemeHttps) Then
+                MessageBox.Show("ORDER_ENTRY_API_URL に HTTP または HTTPS の URL を指定してください。")
+                Return
+            End If
+
+            If client Is Nothing Then client = New HttpClient With {.Timeout = TimeSpan.FromSeconds(10)}
+            Application.Run(New OrderEntryForm(New OrderApi(endpoint, client)))
+        Finally
+            If client IsNot Nothing Then client.Dispose()
+        End Try
     End Sub
 End Module
 

@@ -144,18 +144,6 @@ IIS Express の開発用証明書はローカルの検証用です。通常の I
 
 [ConoHa for Windows Server](https://vps.conoha.jp/windows/) · [Amazon Lightsail の Windows Server 作成手順](https://docs.aws.amazon.com/lightsail/latest/userguide/get-started-with-windows-based-instances-in-lightsail.html)
 
-## Windows Server を借りたら、IIS を動かすために何をする？
-
-手元のPCからリモートデスクトップで借りたサーバーに接続し、**サーバー内で API を動かす → 外からつなぐ**の順に確認します。
-
-1. **IIS と Classic ASP を有効にする。** 借りた Windows Server の「サーバー マネージャー」→「役割と機能の追加」で「Web サーバー（IIS）」を選び、「アプリケーション開発」の「ASP」も追加する。今回の `web.config` で使う IIS URL Rewrite モジュールも用意する。
-2. **API を配置する。** `src/OrderEntry.Asp/` の中身をサーバー上のフォルダ（例 `C:\Sites\OrderEntry`）へコピーする。IIS マネージャーでサイトを作り、そのフォルダを物理パスに指定する。最初はサーバー内だけで試せるバインドを設定する。
-3. **サーバー内で確認する。** たとえば `localhost` の8080番ポートに設定した場合は、サーバー内の PowerShell で `Invoke-RestMethod 'http://localhost:8080/api/health.asp'` を実行する。`ok: True` を確認したら、同じサイトの `/api/order-details` に POST し、入力と計算結果も確認する。
-4. **外部からつなぐ。** 公開するホスト名の DNS を設定し、その名前に合う証明書を IIS の HTTPS バインドに設定する。事業者側のネットワーク設定と Windows ファイアウォールで接続を許可し、手元のPCから HTTPS で確認する。この学習用 API にはログイン機能がないため、使う相手を限定する場合はアクセス制限も設定する。
-5. **Windows Forms の接続先を変える。** 起動前に `ORDER_ENTRY_API_URL` に公開先の HTTPS の `/api/order-details` を指定し、手元の Windows Forms から明細を追加して確認する。
-
-[Classic ASP の有効化](https://learn.microsoft.com/en-us/iis/application-frameworks/running-classic-asp-applications-on-iis-7-and-iis-8/classic-asp-not-installed-by-default-on-iis) · [IIS のサイト作成](https://learn.microsoft.com/en-us/iis/get-started/getting-started-with-iis/create-a-web-site) · [URL Rewrite](https://learn.microsoft.com/en-us/iis/extensions/url-rewrite-module/using-the-url-rewrite-module)
-
 ## Windows Server の仮想サーバーは無料で借りられる？
 
 **継続して借りるなら、基本は有料です。** 事業者の仮想サーバーを確保する費用がかかり、Windows Server のライセンス料を含むプランもあります。HTTPS 証明書を無料で用意しても、サーバーの利用料は別にかかります。
@@ -163,3 +151,39 @@ IIS Express の開発用証明書はローカルの検証用です。通常の I
 対象者向けの無料枠やクレジットで試せるサービスもあります。「初期費用無料」は契約時の手数料が無料という意味で、月額や時間単位の利用料は別です。短期間だけ試す場合も、停止中の課金や、課金が止まる条件を確認します。たとえば Lightsail の仮想サーバーは、停止しても削除するまでは課金対象です。
 
 [ConoHa for Windows Server の料金](https://vps.conoha.jp/windows/) · [Amazon Lightsail の課金と無料枠](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-frequently-asked-questions-faq-billing-and-account-management.html)
+
+## デスクトップアプリからバックエンドに HTTPS で接続するとき、証明書はアプリに組み込むもの？
+
+通常は、**OS が持っている信頼設定でサーバー証明書を検証します。** たとえば Windows Forms の標準的な `HttpClient` は Windows の信頼設定を使います。Windows が信頼する認証局から発行された証明書なら、アプリに証明書を組み込む必要はありません。社内の認証局を使う場合も、その認証局のルート証明書を Windows がすでに信頼していれば、同じ仕組みで検証できます。 [Microsoft Learn の .NET 証明書の信頼設定](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chaintrustmode?view=net-10.0)
+
+**今回の OrderEntry では、IIS に自己署名証明書を設定しています。** 別のPCで Windows の証明書ストアを設定せずに接続できるよう、IIS の公開証明書を EXE に組み込み、アプリ専用の信頼設定で検証する方法を選びました。利用者に渡すのは EXE だけで、秘密鍵は IIS のサーバーPCに置きます。 [証明書の組み込み手順](./証明書の組み込み手順.md)
+
+## 証明書を組み込まない場合、アプリを使う人にはどうやって証明書を渡す？
+
+Windows が信頼する認証局で発行した証明書を使う場合、利用者に配るのは **アプリだけ** です。アプリが HTTPS で接続すると、サーバーが TLS の通信の中で公開証明書を提示します。アプリは、Windows がすでに信頼している認証局の証明書を使い、そのサーバー証明書の発行元と URL の名前を確認します。 [TLS で証明書が送られる仕組み](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.4.2) · [証明書と接続先の名前の検証](https://curl.se/docs/sslcerts.html#Verification)
+
+社内独自の認証局を使う場合は、たとえば管理者がグループポリシーでその認証局のルート証明書を社内PCに配布します。サーバーの公開証明書は、この場合も HTTPS 接続時にサーバーから届きます。今回の OrderEntry は、IIS の自己署名証明書を信頼するためのコピーを EXE に入れています。 [Windows での証明書の一括配布](https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/distribute-certificates-group-policy) · [OrderEntry の証明書の組み込み手順](./証明書の組み込み手順.md)
+
+## curl の `--insecure` で証明書の検証を省略しても大丈夫？
+
+**通常の利用では、証明書の検証を有効にします。** 今回の IIS は `--insecure` を指定しても証明書を提示します。省略されるのは、curl がその証明書を信頼できるか、URL の名前に合うかを確認する処理です。通信は暗号化されますが、途中で別のサーバーが IIS になりすました場合、curl は証明書で見分けられません。 [curl 公式の証明書検証の説明](https://curl.se/docs/sslcerts.html#Skip_verification)
+
+今回は、同じ LAN の別PCから `/api/health.asp` を呼び、サーバーに通信が届いて応答が返るかを調べるために使いました。`{"ok":true}` はその疎通確認の結果です。注文データを送る配布版では、組み込んだ公開証明書を使って IIS の証明書を検証します。実際の利用と同じ条件で確認するには、別PCで配布版を起動して明細を追加します。 [証明書の組み込み手順](./証明書の組み込み手順.md)
+
+### 証明書の検証を有効にして確認するには？
+
+別PCの PowerShell で、前のコマンドから `--insecure` を外して実行します。`--resolve` は接続先の IP を指定するオプションで、証明書の検証は有効のままです。
+
+~~~powershell
+curl.exe --resolve "orderentry.test:8443:192.168.1.7" "https://orderentry.test:8443/api/health.asp"
+~~~
+
+Windows の標準の curl では、このPCが IIS の自己署名証明書を信頼していなければ証明書エラーになります。curl で成功を確認する場合は、信頼できる経路で受け取った IIS の公開証明書を、接続するPCの Windows の信頼済みストアに取り込みます。配布版のアプリでは、EXE に組み込んだ証明書で検証します。 [IIS 公開手順](./IIS公開手順.md#接続するpcで名前と証明書を設定する)
+
+サーバー証明書を検証するかは、curl や配布版アプリなどの接続する側が決めます。IIS の HTTPS 設定で、接続相手がサーバー証明書を検証したことまで強制することはできません。
+
+### IIS 側で、証明書を提示しない端末からのアクセスを拒否できる？
+
+できます。IIS マネージャーで対象サイトの **SSL 設定** を開き、**SSL が必要** にチェックを入れ、**クライアント証明書** を **必須（Require）** にして適用します。IIS が接続元にも証明書を求める仕組みで、相互 TLS（mTLS）と呼びます。IIS が信頼するクライアント証明書と、その証明書に対応する秘密鍵を接続する側に用意します。 [IIS のクライアント証明書の設定](https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/access)
+
+`curl --insecure` が省略するのは、curl が IIS のサーバー証明書を確認する処理です。IIS にクライアント証明書を提示する要件は引き続き適用されるため、クライアント証明書を提示しない接続は拒否されます。OrderEntry の EXE に組み込んでいる公開証明書は IIS の本人確認に使うもので、現在の配布版はクライアント証明書を提示する構成になっていません。
