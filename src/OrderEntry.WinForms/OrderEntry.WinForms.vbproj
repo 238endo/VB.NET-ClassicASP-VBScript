@@ -5,4 +5,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <OptionStrict>On</OptionStrict>
   </PropertyGroup>
+  <ItemGroup Condition="'$(OrderEntryLanCertificate)' != '' And '$(OrderEntryLanAddress)' != ''">
+    <EmbeddedResource Include="$(OrderEntryLanCertificate)" LogicalName="OrderEntry.LanCertificate" />
+    <AssemblyMetadata Include="OrderEntryLanAddress" Value="$(OrderEntryLanAddress)" />
+  </ItemGroup>
+  <Target Name="ValidateOrderEntryLanProfile" BeforeTargets="PrepareForBuild">
+    <Error Condition="('$(OrderEntryLanCertificate)' == '' And '$(OrderEntryLanAddress)' != '') Or ('$(OrderEntryLanCertificate)' != '' And '$(OrderEntryLanAddress)' == '')"
+           Text="OrderEntryLanCertificate and OrderEntryLanAddress must be specified together." />
+    <Error Condition="'$(OrderEntryLanCertificate)' != '' And !Exists('$(OrderEntryLanCertificate)')"
+           Text="The OrderEntry LAN public certificate file does not exist." />
+  </Target>
 </Project>
